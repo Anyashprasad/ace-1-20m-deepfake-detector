@@ -1,0 +1,6 @@
+-r requirements-inference.txt
+numpy
+pandas>=2.1
+Pillow>=10
+scipy
+pytest

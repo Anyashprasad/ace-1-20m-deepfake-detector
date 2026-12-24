@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 
 from . import CLASS_NAMES
@@ -10,6 +11,10 @@ from .model import build_ace_edge
 
 RELEASE_TAG = "ace-edge-v1.0.0"
 RELEASE_WEIGHTS_NAME = "ace-edge-v1.weights.h5"
+RELEASE_WEIGHTS_URL = (
+    "https://github.com/Anyashprasad/ACE-deepfake-detector/releases/download/"
+    f"{RELEASE_TAG}/{RELEASE_WEIGHTS_NAME}"
+)
 RELEASE_WEIGHTS_SHA256 = "cc88d6e5a5a744a7e51645787a34f5c3c077c1d7e7ea6f53a532bdf2f02052fa"
 
 
@@ -76,17 +81,31 @@ def predict_image(tf, model, image_path: str | Path, local_image_path: str | Pat
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Run research-only ACE Edge v1 image inference")
-    parser.add_argument("--weights", required=True, help="Path to ace-edge-v1.weights.h5")
-    parser.add_argument("--image", required=True, help="Full image or face crop")
+    parser = argparse.ArgumentParser(description="Run research-only ACE Edge v1 image inference (CPU by default)")
+    parser.add_argument("--weights", default=RELEASE_WEIGHTS_NAME,
+                        help="Path to the release weights (default: ./%(default)s)")
+    parser.add_argument("--image", required=True, help="Full image or face crop (JPEG, PNG, BMP or GIF)")
     parser.add_argument("--local-image", help="Optional detector-provided local face crop")
     parser.add_argument("--no-checksum", action="store_true", help="Skip release checksum verification")
     args = parser.parse_args()
 
+    if not Path(args.weights).is_file():
+        parser.error(f"weights not found: {args.weights}\nDownload them from {RELEASE_WEIGHTS_URL}")
+    for image in filter(None, (args.image, args.local_image)):
+        if not Path(image).is_file():
+            parser.error(f"image not found: {image}")
+
+    # Must be set before TensorFlow loads. Export CUDA_VISIBLE_DEVICES=0 to opt in to a GPU.
+    os.environ.setdefault("CUDA_VISIBLE_DEVICES", "-1")
+    os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "3")
     import tensorflow as tf
 
     model = load_release_model(tf, args.weights, verify_checksum=not args.no_checksum)
-    print(json.dumps(predict_image(tf, model, args.image, args.local_image), indent=2))
+    try:
+        result = predict_image(tf, model, args.image, args.local_image)
+    except tf.errors.InvalidArgumentError:
+        parser.error("could not decode the image; use JPEG, PNG, BMP or GIF")
+    print(json.dumps(result, indent=2))
 
 
 if __name__ == "__main__":

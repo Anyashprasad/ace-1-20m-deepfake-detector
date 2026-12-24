@@ -30,41 +30,6 @@ def phash_distance(left: str, right: str) -> int:
     return (int(left, 16) ^ int(right, 16)).bit_count()
 
 
-class _HammingBKTree:
-    """Metric index for exact radius searches over 64-bit perceptual hashes."""
-
-    def __init__(self, values):
-        self.root = None
-        for value in dict.fromkeys(values):
-            self.add(value)
-
-    def add(self, value):
-        if self.root is None:
-            self.root = [value, {}]
-            return
-        node = self.root
-        while True:
-            distance = phash_distance(value, node[0])
-            child = node[1].get(distance)
-            if child is None:
-                node[1][distance] = [value, {}]
-                return
-            node = child
-
-    def has_within(self, value, radius):
-        if self.root is None:
-            return False
-        pending = [self.root]
-        while pending:
-            node = pending.pop()
-            distance = phash_distance(value, node[0])
-            if distance <= radius:
-                return True
-            low, high = distance - radius, distance + radius
-            pending.extend(child for edge, child in node[1].items() if low <= edge <= high)
-        return False
-
-
 class _HammingRadiusFourIndex:
     """Exact radius-4 index using five disjoint bit chunks.
 
@@ -206,19 +171,6 @@ def assert_all_splits_independent(splits: dict[str, pd.DataFrame]) -> None:
             assert_independent(splits[left], splits[right])
 
 
-def manifest_digest(frame: pd.DataFrame) -> str:
-    columns = sorted(frame.columns)
-    return hashlib.sha256(frame[columns].to_csv(index=False).encode()).hexdigest()
-
-
-def raw_manifest_digest(path: str) -> str:
-    digest = hashlib.sha256()
-    with open(path, "rb") as stream:
-        for block in iter(lambda: stream.read(1024 * 1024), b""):
-            digest.update(block)
-    return digest.hexdigest()
-
-
 def build_dataset(tf, frame: pd.DataFrame, image_size: int, global_batch_size: int,
                   training: bool, seed: int, num_parallel_calls=-1, cache=False, include_ids=False,
                   baseline_only=True, training_augmentation: bool = False,
@@ -265,7 +217,7 @@ def build_dataset(tf, frame: pd.DataFrame, image_size: int, global_batch_size: i
         if not baseline_only:
             targets.update({
                 "locality": tf.reshape(tf.cast(local, tf.float32), [1]),
-                "reliability": tf.reshape(tf.cast(reliability, tf.float32), [1]),
+                "reliability": tf.reshape(tf.cast(reliable, tf.float32), [1]),
             })
         inputs = {"global_image": decode_one(path), "local_image": decode_one(local_path),
                   "local_valid": tf.reshape(local_valid, [1])}

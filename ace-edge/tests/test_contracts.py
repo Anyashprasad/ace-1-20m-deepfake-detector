@@ -3,11 +3,10 @@ import numpy as np
 import pandas as pd
 from ace_edge.contracts import CLASS_TO_ID, ensure_under_directory
 from ace_edge.data import (assert_independent, assert_all_splits_independent,
-                           canonical_generator, file_sha256, manifest_digest, perceptual_hash,
-                           phash_distance, raw_manifest_digest, verify_manifest_content, PHASH_VERSION)
+                           canonical_generator, file_sha256, perceptual_hash,
+                           phash_distance, verify_manifest_content, PHASH_VERSION)
 from ace_edge.metrics import dangerous_false_real_rate, multiclass_brier, unseen_generator_metrics
 from ace_edge.train import decode_sample_ids, validation_ai_threshold
-from ace_edge.train import bootstrap_speedup_interval
 
 class TestContracts(unittest.TestCase):
     def test_validation_threshold_rejects_non_finite_probabilities(self):
@@ -47,23 +46,13 @@ class TestContracts(unittest.TestCase):
         self.assertAlmostEqual(metrics["precision"], .5)
         self.assertAlmostEqual(metrics["f1"], .5)
 
-    def test_bootstrap_speedup_interval_is_deterministic(self):
-        one = [100.0, 101.0, 99.0, 100.5] * 30
-        dual = [150.0, 151.0, 149.0, 150.5] * 30
-        first = bootstrap_speedup_interval(one, dual, seed=2401, draws=500)
-        second = bootstrap_speedup_interval(one, dual, seed=2401, draws=500)
-        self.assertEqual(first, second)
-        self.assertGreater(first["ci95_low"], 1.35)
-        self.assertLessEqual(first["ci95_low"], first["median"])
-        self.assertLessEqual(first["median"], first["ci95_high"])
-
     def test_only_approved_kaggle_manifest_roots(self):
         ensure_under_directory("/kaggle/input/ace-edge-manifests/train.csv")
         ensure_under_directory("/kaggle/working/ace-edge-runtime-manifests/train.csv")
         with self.assertRaises(ValueError):
             ensure_under_directory("/kaggle/working/untrusted/train.csv")
 
-    def test_bk_tree_finds_only_radius_matches(self):
+    def test_radius_index_finds_only_radius_matches(self):
         from ace_edge.data import _HammingRadiusFourIndex
         tree = _HammingRadiusFourIndex(["0000000000000000", "ffffffffffffffff"])
         self.assertTrue(tree.has_within("000000000000000f", 4))
@@ -90,8 +79,6 @@ class TestContracts(unittest.TestCase):
         with self.assertRaises(ValueError):
             assert_independent(pd.DataFrame({"sample_id":["a"],"family_id":["f"]}),
                                pd.DataFrame({"sample_id":["b"],"family_id":["f"]}))
-    def test_digest_stable_column_order(self):
-        x=pd.DataFrame({"b":[2],"a":[1]}); self.assertEqual(manifest_digest(x),manifest_digest(x[["a","b"]]))
     def test_all_split_leakage(self):
         a=pd.DataFrame({"sample_id":["a"],"family_id":["fa"],"sha256":["h"],"local_sha256":["hl"],
                         "phash":["0000000000000000"],"local_phash":["ffffffffffffffff"],"phash_version":["phash64-v1"]})
@@ -104,7 +91,7 @@ class TestContracts(unittest.TestCase):
         with tempfile.NamedTemporaryFile(delete=False) as stream:
             stream.write(b"manifest-bytes"); name=stream.name
         try:
-            self.assertEqual(raw_manifest_digest(name), "7abe730d8933f3f50dfd2b5e4d8be28fb52cad62481446b6f59860f6be7bed09")
+            self.assertEqual(file_sha256(name), "7abe730d8933f3f50dfd2b5e4d8be28fb52cad62481446b6f59860f6be7bed09")
         finally:
             import os; os.unlink(name)
     def test_recomputed_content_integrity(self):

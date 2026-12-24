@@ -3,6 +3,7 @@ import os
 import sys
 import subprocess
 import hashlib
+import json
 from pathlib import Path
 import pandas as pd
 
@@ -44,18 +45,14 @@ if __name__ == "__main__":
     config_candidates = list(Path("/kaggle/input/ace-edge-training-source").glob(f"**/configs/{config_name}"))
     if len(config_candidates) != 1:
         raise RuntimeError(f"Expected one mounted {config_name}, found {len(config_candidates)}")
-    config = __import__("json").loads(config_candidates[0].read_text())
+    config = json.loads(config_candidates[0].read_text())
     config["backbone_weights"] = resolve_backbone_weights(config, package_root)
     manifest_roots = [p for p in Path("/kaggle/input").rglob("ace-edge-manifests") if p.is_dir()]
     roots = [p for p in manifest_roots if (p / "train.csv").is_file()]
     if len(roots) != 1:
         raise RuntimeError(f"Expected one mounted manifest root, found {[str(p) for p in roots]}")
     root = roots[0]
-    dataset_slugs = {
-        "ace-edge-ffpp-compact": "ace-edge-ffpp-compact",
-        "tiny-genimage": "tiny-genimage",
-        "140k-real-and-fake-faces": "140k-real-and-fake-faces",
-    }
+    dataset_slugs = ("ace-edge-ffpp-compact", "tiny-genimage", "140k-real-and-fake-faces")
     mounted_roots = {}
     for slug in dataset_slugs:
         candidates = [path for path in Path("/kaggle/input").rglob(slug) if path.is_dir()]
@@ -89,7 +86,7 @@ if __name__ == "__main__":
     runtime_config = Path("/kaggle/working/ace-edge-smoke-runtime.json")
     benchmark_dir = Path("/kaggle/working/ace-edge-benchmark")
     config["benchmark_report"] = str(benchmark_dir / "benchmark.json")
-    runtime_config.write_text(__import__("json").dumps(config, indent=2))
+    runtime_config.write_text(json.dumps(config, indent=2))
     subprocess.run([sys.executable, "-m", "ace_edge.benchmark_orchestrator",
                     "--config", str(runtime_config), "--output", str(benchmark_dir)], check=True)
     # Training starts in a new process after every benchmark CUDA context exits.

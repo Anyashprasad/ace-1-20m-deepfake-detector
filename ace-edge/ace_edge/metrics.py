@@ -29,10 +29,13 @@ def binary_auc(y_true, scores):
 
 
 def average_precision(y_true, scores):
-    y=np.asarray(y_true).astype(int); order=np.argsort(-np.asarray(scores),kind="stable"); y=y[order]
+    y=np.asarray(y_true).astype(int); scores=np.asarray(scores)
+    order=np.argsort(-scores,kind="stable"); y=y[order]; scores=scores[order]
     if not y.sum(): return float("nan")
-    precision=np.cumsum(y)/(np.arange(len(y))+1)
-    return float((precision*y).sum()/y.sum())
+    # Tied scores share one threshold, so the result cannot depend on row order.
+    ends=np.append(np.flatnonzero(np.diff(scores)),len(y)-1)
+    hits=np.cumsum(y)[ends]
+    return float((hits/(ends+1)*np.diff(hits,prepend=0)).sum()/y.sum())
 
 
 def unseen_generator_metrics(y_true, probabilities, generators, ai_threshold=.5):

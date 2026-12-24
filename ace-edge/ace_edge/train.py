@@ -2,7 +2,7 @@ import argparse, hashlib, json, os, random, subprocess, time
 from pathlib import Path
 import numpy as np
 from .contracts import enforce_size_limit
-from .data import assert_all_splits_independent, build_dataset, load_manifest, raw_manifest_digest, verify_manifest_content
+from .data import assert_all_splits_independent, build_dataset, file_sha256, load_manifest, verify_manifest_content
 from .metrics import dangerous_false_real_rate, multiclass_brier, unseen_generator_metrics
 from .model import build_ace_edge
 
@@ -45,46 +45,6 @@ class Telemetry:
                     "peak_memory_bytes": [parent.tf.config.experimental.get_memory_info(f"GPU:{i}")["peak"] for i in range(2)]})
                 parent.output.write_text(json.dumps(parent.rows, indent=2))
         return C()
-
-
-def benchmark_strategy(tf, strategy, batch_size, image_size, warmup_steps, measured_steps):
-    with strategy.scope():
-        model = build_ace_edge(tf, image_size, backbone_weights=None)
-        optimizer = tf.keras.optimizers.SGD()
-    dataset = tf.data.Dataset.range(batch_size * (warmup_steps + measured_steps)).batch(batch_size, drop_remainder=True)
-    distributed = strategy.experimental_distribute_dataset(dataset)
-    @tf.function
-    def distributed_step(indices):
-        def step(local_indices):
-            local_batch = tf.shape(local_indices)[0]
-            inputs={"global_image":tf.zeros([local_batch,image_size,image_size,3]),
-                    "local_image":tf.zeros([local_batch,image_size,image_size,3]),
-                    "local_valid":tf.ones([local_batch,1])}
-            with tf.GradientTape() as tape:
-                loss = tf.reduce_mean(model(inputs, training=True)["class_probs"][:, 0])
-            optimizer.apply_gradients(zip(tape.gradient(loss, model.trainable_weights), model.trainable_weights))
-            return loss
-        return strategy.run(step, args=(indices,))
-    iterator=iter(distributed)
-    for _ in range(warmup_steps):
-        tf.nest.map_structure(lambda value: value.numpy(), distributed_step(next(iterator)))
-    throughputs=[]
-    for _ in range(measured_steps):
-        started=time.perf_counter()
-        tf.nest.map_structure(lambda value: value.numpy(), distributed_step(next(iterator)))
-        throughputs.append(batch_size/(time.perf_counter()-started))
-    return throughputs
-
-
-def bootstrap_speedup_interval(one_steps, dual_steps, seed, draws=10000):
-    rng=np.random.default_rng(seed); one=np.asarray(one_steps); dual=np.asarray(dual_steps)
-    ratios=np.empty(draws,dtype=np.float64)
-    for index in range(draws):
-        one_median=np.median(rng.choice(one,size=len(one),replace=True))
-        dual_median=np.median(rng.choice(dual,size=len(dual),replace=True))
-        ratios[index]=dual_median/one_median
-    return {"median":float(np.median(dual)/np.median(one)),
-            "ci95_low":float(np.quantile(ratios,.025)),"ci95_high":float(np.quantile(ratios,.975))}
 
 
 def decode_sample_ids(raw_ids):
@@ -176,7 +136,7 @@ def main():
     unseen=load_manifest(config["unseen_generator_manifest"],"unseen_generator_test")
     assert_all_splits_independent({"train":train,"validation":val,"unseen_generator_test":unseen})
     manifest_paths={"train":config["train_manifest"],"validation":config["validation_manifest"],"unseen":config["unseen_generator_manifest"]}
-    raw_hashes={name:raw_manifest_digest(path) for name,path in manifest_paths.items()}
+    raw_hashes={name:file_sha256(path) for name,path in manifest_paths.items()}
     integrity={"train":verify_manifest_content(train,raw_hashes["train"]),
                "validation":verify_manifest_content(val,raw_hashes["validation"]),
                "unseen":verify_manifest_content(unseen,raw_hashes["unseen"])}
