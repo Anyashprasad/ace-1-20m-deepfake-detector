@@ -22,7 +22,6 @@ export function MetricsVisualizations() {
     // Radial chart configuration
     const centerX = 120;
     const centerY = 120;
-    const radius = 80;
     const maxRadius = 90;
 
     // Calculate points for radial chart

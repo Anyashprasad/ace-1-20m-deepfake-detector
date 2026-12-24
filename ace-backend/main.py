@@ -27,7 +27,6 @@ app = FastAPI(
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],  # replace "*" with your frontend domain later
-    allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -83,16 +82,19 @@ async def predict_image(file: UploadFile = File(...)):
 
         return {"label": label, "confidence": round(confidence, 5)}
 
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
 @app.post("/predict/video")
 async def predict_video(file: UploadFile = File(...)):
     """Detect deepfake probability in a video (temporal fusion)."""
+    video_path = None
     try:
         with tempfile.NamedTemporaryFile(delete=False, suffix=".mp4") as tmp:
-            tmp.write(await file.read())
             video_path = tmp.name
+            tmp.write(await file.read())
 
         cap = cv2.VideoCapture(video_path)
         if not cap.isOpened():
@@ -112,7 +114,6 @@ async def predict_video(file: UploadFile = File(...)):
             scores.append(score)
 
         cap.release()
-        os.remove(video_path)
 
         if not scores:
             raise HTTPException(status_code=400, detail="No frames could be processed")
@@ -130,8 +131,13 @@ async def predict_video(file: UploadFile = File(...)):
             "frames_used": len(scores)
         }
 
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+    finally:
+        if video_path:
+            os.remove(video_path)
 
 
 if __name__ == "__main__":
