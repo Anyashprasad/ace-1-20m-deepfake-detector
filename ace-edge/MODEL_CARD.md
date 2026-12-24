@@ -4,7 +4,7 @@ ACE Edge is an experimental compact synthetic-media classifier. Training and eva
 
 ## Release evidence
 
-The final gated Kaggle run completed on exactly two NVIDIA T4 GPUs. On its held-out validation partition (4,864 samples, including 720 face-manipulated samples), `face_manipulated` achieved precision 0.9347, recall 0.8750, F1 0.9039, AUROC 0.99394, and PR-AUC 0.95671. These are validation results for the stated partition, not a claim of forensic certainty or universal real-world performance.
+The final gated Kaggle run completed on exactly two NVIDIA T4 GPUs. On its held-out validation partition (4,864 samples, including 720 face-manipulated samples), `face_manipulated` achieved precision 0.9347, recall 0.8750, F1 0.9039, AUROC 0.99394, and PR-AUC 0.95671. These are validation results for the stated partition, not a claim of forensic certainty or universal real-world performance. The same partition selected the best checkpoint by validation loss, so the figures are likely somewhat optimistic.
 
 The fixed-work benchmark used 10 fresh counterbalanced one-versus-two-GPU repetitions and measured 1.8437x median speedup (95% CI 1.8396–1.8458), exceeding the 1.35x gate.
 
